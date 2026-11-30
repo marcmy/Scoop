@@ -5,10 +5,7 @@ on:
     - cron: '17 10 * * *'
   workflow_dispatch:
 
-permissions:
-  contents: write
-  pull-requests: write
-  issues: write
+permissions: {}
 
 concurrency:
   group: upstream-scoop-sync
@@ -49,6 +46,10 @@ jobs:
           fi
 
   sync:
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
     name: Merge upstream into a review branch
     runs-on: ubuntu-latest
     environment: upstream-sync
