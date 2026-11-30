@@ -32,17 +32,35 @@ jobs:
         uses: actions/checkout@main
         with:
           fetch-depth: 2
-      - name: Ensure PSGallery is registered for PowerShell 7
+      - name: Install PowerShell 7 test dependencies
         shell: pwsh
         run: |
-          if (-not (Get-PSRepository -Name PSGallery -ErrorAction SilentlyContinue)) {
-            Register-PSRepository -Default
+          $ErrorActionPreference = 'Stop'
+          Import-Module Microsoft.PowerShell.PSResourceGet -ErrorAction Stop
+          $gallery = Get-PSResourceRepository -Name PSGallery -ErrorAction SilentlyContinue
+          if (-not $gallery) {
+            Register-PSResourceRepository -PSGallery -ErrorAction Stop
+            $gallery = Get-PSResourceRepository -Name PSGallery -ErrorAction Stop
           }
-      - name: Init Test Suite
-        uses: potatoqualitee/psmodulecache@main
-        with:
-          modules-to-cache: BuildHelpers
-          shell: pwsh
+          if ($gallery.Uri.AbsoluteUri.TrimEnd('/') -ne 'https://www.powershellgallery.com/api/v2') {
+            throw 'Unexpected PSGallery source URI.'
+          }
+
+          # Avoid the legacy PowerShellGet/NuGet registration and module-cache path.
+          $requiredModules = @{
+            BuildHelpers = '2.0.1'
+            Pester = '5.2.0'
+            PSScriptAnalyzer = '1.17.1'
+          }
+          foreach ($name in $requiredModules.Keys) {
+            $minimum = [version]$requiredModules[$name]
+            if (-not (Get-Module -ListAvailable -Name $name | Where-Object Version -ge $minimum)) {
+              Install-PSResource -Name $name -Version "[$minimum,)" -Repository PSGallery -Scope CurrentUser -TrustRepository -ErrorAction Stop
+            }
+            if (-not (Get-Module -ListAvailable -Name $name | Where-Object Version -ge $minimum)) {
+              throw "Required module $name >= $minimum is unavailable."
+            }
+          }
       - name: Test Scoop Core
         shell: pwsh
         run: ./test/bin/test.ps1
